@@ -221,6 +221,83 @@ private enum NaiseAPI {
         try validated(response, data: data, expected: 200)
         return try JSONDecoder().decode(NaiseJobStatus.self, from: data)
     }
+    static func downloadWhatsApp(
+        job: String,
+        base: String,
+        token: String
+    ) async throws -> URL {
+
+        let (tempURL, response) = try await session.download(
+            for: request(
+                "jobs/\(job)/whatsapp",
+                base: base,
+                token: token
+            )
+        )
+
+        defer {
+            try? FileManager.default.removeItem(at: tempURL)
+        }
+
+        try validated(response, data: Data(), expected: 200)
+        try Task.checkCancellation()
+
+        let attributes = try FileManager.default.attributesOfItem(
+            atPath: tempURL.path
+        )
+
+        guard let size = attributes[.size] as? NSNumber,
+              size.int64Value > 0,
+              size.int64Value < 9_500_000 else {
+
+            throw NSError(
+                domain: "Naise+",
+                code: 422,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "Invalid Auto HQ video size."
+                ]
+            )
+        }
+
+        let dest = FileManager.default.temporaryDirectory
+            .appendingPathComponent(
+                "NaisePlus_WhatsApp_\(UUID().uuidString).mp4"
+            )
+
+        try FileManager.default.moveItem(at: tempURL, to: dest)
+
+        do {
+            let asset = AVURLAsset(url: dest)
+            let tracks = try await asset.loadTracks(
+                withMediaType: .video
+            )
+            let duration = try await asset.load(.duration)
+            let seconds = CMTimeGetSeconds(duration)
+
+            guard !tracks.isEmpty,
+                  seconds.isFinite,
+                  seconds > 0 else {
+
+                throw NSError(
+                    domain: "Naise+",
+                    code: 422,
+                    userInfo: [
+                        NSLocalizedDescriptionKey:
+                            "Invalid Auto HQ video."
+                    ]
+                )
+            }
+
+            try Task.checkCancellation()
+            return dest
+
+        } catch {
+            try? FileManager.default.removeItem(at: dest)
+            throw error
+        }
+    }
+
     static func download(job: String, base: String, token: String) async throws -> URL {
         let (tempURL, response) = try await session.download(
             for: request("jobs/\(job)/download", base: base, token: token)
@@ -267,6 +344,10 @@ struct ContentView: View {
     @State private var selected: PhotosPickerItem?
     @State private var inputURL: URL?
     @State private var outputURL: URL?
+
+    // NAISE_DUAL_OUTPUT_V1
+    @State private var whatsappURL: URL?
+    @State private var whatsappError: String?
     @State private var clip = NaiseClipInfo()
     @State private var platform = "YouTube"
     @State private var resolution = "4K"
@@ -803,8 +884,29 @@ struct ContentView: View {
             .buttonStyle(.plain)
             .disabled(outputURL == nil)
             if let outputURL {
-                gradientButton("Share", symbol: "square.and.arrow.up", gradient: shareGradient) {
-                    shareItem = NaiseShareItem(url: outputURL)
+                gradientButton(
+                    "Share WhatsApp",
+                    symbol: "square.and.arrow.up",
+                    gradient: shareGradient
+                ) {
+                    if let whatsappURL {
+                        shareItem = NaiseShareItem(url: whatsappURL)
+                    } else {
+                        failure = whatsappError.map {
+                            "Auto HQ unavailable: \($0). Your original video is still ready to save."
+                        } ?? "Auto HQ video is unavailable."
+                    }
+                }
+                .disabled(processing || isSavingToPhotos)
+                .contextMenu {
+                    Button {
+                        shareItem = NaiseShareItem(url: outputURL)
+                    } label: {
+                        Label(
+                            "Share Premium Original",
+                            systemImage: "square.and.arrow.up"
+                        )
+                    }
                 }
                 glassButton(isSavingToPhotos ? "Saving..." : saved ? "Saved to Photos ✓" : "Save to Photos", symbol: "square.and.arrow.down") {
                     Task { await saveToPhotos(outputURL) }
@@ -909,6 +1011,14 @@ struct ContentView: View {
             let rate = try await track.load(.nominalFrameRate)
             let duration = try await asset.load(.duration)
             clip = NaiseClipInfo(width: Int(abs(rotated.width)), height: Int(abs(rotated.height)), fps: Double(rate), duration: max(0, CMTimeGetSeconds(duration)))
+            guard !processing, !isSavingToPhotos else {
+                try? FileManager.default.removeItem(at: url)
+                return
+            }
+
+            whatsappURL = nil
+            whatsappError = nil
+
             inputURL = url; outputURL = nil; savedPath = nil; player = nil; progress = 0; stage = "Ready"
             page = 1
         } catch { failure = error.localizedDescription }
@@ -986,6 +1096,8 @@ struct ContentView: View {
         processing = true
         progress = 0
         stage = "Uploading"
+        whatsappURL = nil
+        whatsappError = nil
         outputURL = nil
         savedPath = nil
         player = nil
@@ -1158,6 +1270,39 @@ struct ContentView: View {
                         throw CancellationError()
                     }
 
+                    whatsappURL = nil
+                    whatsappError = nil
+                    stage = "Downloading Auto HQ"
+
+                    var autoHQ: URL?
+
+                    do {
+                        autoHQ = try await downloadAutoHQ(
+                            job: job,
+                            base: base,
+                            token: token
+                        )
+
+                    } catch {
+                        if Task.isCancelled || error is CancellationError {
+                            try? FileManager.default.removeItem(at: url)
+                            throw CancellationError()
+                        }
+
+                        whatsappError = error.localizedDescription
+                    }
+
+                    if Task.isCancelled {
+                        try? FileManager.default.removeItem(at: url)
+
+                        if let autoHQ {
+                            try? FileManager.default.removeItem(at: autoHQ)
+                        }
+
+                        throw CancellationError()
+                    }
+
+                    whatsappURL = autoHQ
                     outputURL = url
                     player = nil
                     progress = 100
@@ -1248,6 +1393,49 @@ struct ContentView: View {
                 for: .seconds(2)
             )
         }
+    }
+
+    @MainActor
+    private func downloadAutoHQ(
+        job: String,
+        base: String,
+        token: String
+    ) async throws -> URL {
+
+        for attempt in 0..<3 {
+            try Task.checkCancellation()
+
+            do {
+                return try await NaiseAPI.downloadWhatsApp(
+                    job: job,
+                    base: base,
+                    token: token
+                )
+
+            } catch {
+                try Task.checkCancellation()
+
+                guard attempt < 2,
+                      isRetryableNetworkError(error) else {
+                    throw error
+                }
+
+                stage = "Retrying Auto HQ"
+
+                try await Task.sleep(
+                    for: .seconds(2 * (1 << attempt))
+                )
+            }
+        }
+
+        throw NSError(
+            domain: "Naise+",
+            code: 422,
+            userInfo: [
+                NSLocalizedDescriptionKey:
+                    "Auto HQ download unavailable."
+            ]
+        )
     }
 
     @MainActor
