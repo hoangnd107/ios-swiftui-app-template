@@ -459,10 +459,10 @@ struct ContentView: View {
             Image(systemName: symbol)
             Text(title)
         }
-        .font(.system(size: 18, weight: .semibold))
+        .font(.system(size: 15, weight: .semibold))
         .foregroundStyle(onMetal)
         .frame(maxWidth: .infinity)
-        .frame(height: 54)
+        .frame(height: 50)
         .background {
             shape.fill(metalGradient)
                 .overlay {
@@ -483,9 +483,9 @@ struct ContentView: View {
                 Image(systemName: symbol)
                 Text(title)
             }
-            .font(.system(size: 18, weight: .semibold))
+            .font(.system(size: 15, weight: .semibold))
             .frame(maxWidth: .infinity)
-            .frame(height: 54)
+            .frame(height: 50)
             .background { glass(Capsule()) }
         }.buttonStyle(.plain)
     }
@@ -501,7 +501,7 @@ struct ContentView: View {
 
     private func header(_ title: String) -> some View {
         ZStack {
-            Text(title).font(.system(size: 22, weight: .bold))
+            Text(title).font(.system(size: 20, weight: .semibold))
             HStack {
                 navCircle("chevron.left") { page = page == 2 ? 1 : 0 }
                 Spacer()
@@ -527,8 +527,8 @@ struct ContentView: View {
         let on = page == destination
         return Button { page = destination } label: {
             VStack(spacing: 3) {
-                Image(systemName: icon).font(.system(size: 22))
-                Text(label).font(.system(size: 12, weight: .medium))
+                Image(systemName: icon).font(.system(size: 20))
+                Text(label).font(.system(size: 12, weight: on ? .semibold : .medium))
             }
             .foregroundStyle(on ? ink : secondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -557,7 +557,7 @@ struct ContentView: View {
             } else {
                 VStack(spacing: 10) {
                     Image(systemName: processing ? "hourglass" : "play.rectangle.on.rectangle")
-                        .font(.system(size: 34, weight: .light))
+                        .font(.system(size: 30, weight: .regular))
                         .foregroundStyle(accent)
                     Text("Preview available after processing")
                         .font(.system(size: 15, weight: .medium))
@@ -585,11 +585,11 @@ struct ContentView: View {
 
     private func toolTile(_ symbol: String, _ title: String) -> some View {
         VStack(spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 24, weight: .light))
+            Image(systemName: symbol).font(.system(size: 22, weight: .regular))
             Text(title).font(.system(size: 14, weight: .medium))
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 76)
+        .frame(height: 68)
         .background { glass(RoundedRectangle(cornerRadius: 20, style: .continuous)) }
     }
 
@@ -598,7 +598,7 @@ struct ContentView: View {
             ForEach(0..<3, id: \.self) { i in
                 VStack(spacing: 3) {
                     Image(systemName: values[i].0).font(.system(size: 18)).foregroundStyle(secondary).frame(height: 22)
-                    Text(values[i].1).font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6).frame(height: 22)
+                    Text(values[i].1).font(.system(size: 16, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6).frame(height: 22)
                     Text(values[i].2).font(.system(size: 13)).foregroundStyle(secondary).frame(height: 18)
                 }.frame(maxWidth: .infinity)
                 if i < 2 { Rectangle().fill(secondary.opacity(0.25)).frame(width: 1, height: 48) }
@@ -609,7 +609,7 @@ struct ContentView: View {
     private var playBadge: some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         return Image(systemName: "play.fill")
-            .font(.system(size: 22))
+            .font(.system(size: 20))
             .foregroundStyle(theme.playGlyph)
             .frame(width: 64, height: 52)
             .background { shape.fill(LinearGradient(colors: [theme.playTop, theme.playBottom], startPoint: .top, endPoint: .bottom)) }
@@ -619,14 +619,14 @@ struct ContentView: View {
 
     // MARK: Home
     private var homeScreen: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 playBadge
                 Spacer(minLength: 0)
                 Button { settings = true } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "crown.fill").font(.system(size: 18))
-                        Text("Pro").font(.system(size: 16, weight: .semibold))
+                        Text("Pro").font(.system(size: 15, weight: .semibold))
                     }
                     .padding(.horizontal, 16)
                     .frame(height: 44)
@@ -636,16 +636,16 @@ struct ContentView: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("Video Enhancement").font(.system(size: 28, weight: .bold))
+                Text("Video Enhancement").font(.system(size: 26, weight: .bold)).tracking(-0.6)
                 Text("Enhance clarity, reduce noise, and make your videos look their best.")
-                    .font(.system(size: 17))
+                    .font(.system(size: 15))
                     .foregroundStyle(secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 300, alignment: .leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            playerFrame(height: 180)
+            playerFrame(height: 170)
 
             HStack(spacing: 8) {
                 PhotosPicker(selection: $selected, matching: .videos) { toolTile("arrow.triangle.2.circlepath", "Replace") }
@@ -673,10 +673,10 @@ struct ContentView: View {
     // MARK: Enhance
     private func settingsRow<Trailing: View>(_ symbol: String, title: String, subtitle: String, @ViewBuilder trailing: () -> Trailing) -> some View {
         surface(radius: 18) {
-            HStack(spacing: 12) {
+            HStack(spacing: 9) {
                 Image(systemName: symbol).font(.system(size: 18)).frame(width: 24)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                    Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
                     Text(subtitle).font(.system(size: 12)).foregroundStyle(secondary).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 4)
@@ -695,10 +695,10 @@ struct ContentView: View {
                     Text(option)
                         .font(.system(size: 13, weight: .semibold))
                         .lineLimit(1)
-                        .fixedSize()
+                        .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(on ? theme.selText : ink)
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
+                        .padding(.horizontal, 9)
+                        .frame(height: 32)
                         .background { if on { Capsule().fill(theme.selFill) } }
                 }.buttonStyle(.plain)
             }
@@ -713,7 +713,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     Image(systemName: "sparkles").font(.system(size: 18)).frame(width: 24)
-                    Text("AI Enhancement").font(.system(size: 17, weight: .semibold))
+                    Text("AI Enhancement").font(.system(size: 16, weight: .semibold))
                     Spacer(minLength: 0)
                     Toggle("", isOn: $aiEnhance).labelsHidden().toggleStyle(NaiseToggleStyle())
                 }
@@ -735,12 +735,12 @@ struct ContentView: View {
     }
 
     private var enhanceScreen: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             header("Enhance")
-            playerFrame(height: 162, radius: 24)
+            playerFrame(height: 150, radius: 24)
             HStack(spacing: 8) {
-                Image(systemName: "sparkles").font(.system(size: 17)).foregroundStyle(accent)
-                Text("Enhancement Settings").font(.system(size: 17, weight: .semibold))
+                Image(systemName: "sparkles").font(.system(size: 15)).foregroundStyle(accent)
+                Text("Enhancement Settings").font(.system(size: 16, weight: .semibold))
                 Spacer(minLength: 0)
             }
             VStack(spacing: 8) {
@@ -797,13 +797,13 @@ struct ContentView: View {
                     .animation(.easeOut(duration: 0.4), value: progress)
                 HStack(spacing: 8) {
                     ProgressView().tint(onMetal)
-                    Text("Enhancing… \(progress)%").font(.system(size: 18, weight: .semibold))
+                    Text("Enhancing… \(progress)%").font(.system(size: 15, weight: .semibold))
                 }
                 .foregroundStyle(onMetal)
                 .frame(maxWidth: .infinity)
             }
         }
-        .frame(height: 54)
+        .frame(height: 50)
         .clipShape(Capsule())
         .overlay(Capsule().strokeBorder(theme.highlight, lineWidth: 1))
         .shadow(color: theme.cardShadow, radius: 5, y: 5)
@@ -837,8 +837,8 @@ struct ContentView: View {
                     withAnimation(.spring(response: 0.5, dampingFraction: 0.55)) { badgePop = true }
                     withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { sparklePulse = true }
                 }
-                Text(title).font(.system(size: 22, weight: .bold)).multilineTextAlignment(.center)
-                Text(subtitle).font(.system(size: 15)).foregroundStyle(secondary).multilineTextAlignment(.center)
+                Text(title).font(.system(size: 20, weight: .semibold)).tracking(-0.35).multilineTextAlignment(.center)
+                Text(subtitle).font(.system(size: 14)).foregroundStyle(secondary).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
@@ -849,12 +849,12 @@ struct ContentView: View {
     @ViewBuilder
     private func qualityValue(active: Bool) -> some View {
         if active {
-            (Text(String(format: "%.1f", scaleGain)).font(.system(size: 40, weight: .bold))
+            (Text(String(format: "%.1f", scaleGain)).font(.system(size: 34, weight: .semibold))
                 + Text("×").font(.system(size: 26, weight: .semibold)))
                 .lineLimit(1)
                 .fixedSize()
         } else {
-            Text("—").font(.system(size: 40, weight: .bold))
+            Text("—").font(.system(size: 34, weight: .semibold))
         }
     }
 
@@ -865,7 +865,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Image(systemName: "chart.bar.fill").font(.system(size: 16))
-                    Text("Quality Improvement").font(.system(size: 16, weight: .semibold))
+                    Text("Quality Improvement").font(.system(size: 15, weight: .semibold))
                 }
                 HStack(alignment: .bottom, spacing: 12) {
                     VStack(alignment: .leading, spacing: 6) {
@@ -888,7 +888,7 @@ struct ContentView: View {
         surface(radius: 20) {
             VStack(spacing: 1) {
                 Image(systemName: symbol).font(.system(size: 18)).foregroundStyle(secondary).frame(height: 22)
-                Text(value).font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6).frame(height: 26)
+                Text(value).font(.system(size: 19, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6).frame(height: 26)
                 Text(caption).font(.system(size: 13)).foregroundStyle(secondary).frame(height: 18)
                 if let small {
                     Text(small).font(.system(size: 11)).foregroundStyle(secondary)
@@ -896,7 +896,7 @@ struct ContentView: View {
             }
             .padding(.top, 12)
             .frame(maxWidth: .infinity)
-            .frame(height: 100, alignment: .top)
+            .frame(height: 94, alignment: .top)
             .padding(.horizontal, 4)
         }
     }
@@ -908,12 +908,12 @@ struct ContentView: View {
             surface(radius: 20) {
                 HStack(spacing: 12) {
                     Image(systemName: outputURL == nil ? "film" : "play.rectangle.fill")
-                        .font(.system(size: 22))
+                        .font(.system(size: 20))
                         .foregroundStyle(accent)
                         .frame(width: 88, height: 52)
                         .background(inactiveFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("My Video (Enhanced).mp4").font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                        Text("My Video (Enhanced).mp4").font(.system(size: 15, weight: .semibold)).lineLimit(1)
                         Text(done ? "\(outLabel) · \(fps) FPS · \(outputURL.map { fileSizeText($0) } ?? "")" : "Process a clip to enable sharing")
                             .font(.system(size: 13))
                             .foregroundStyle(secondary)
@@ -924,7 +924,7 @@ struct ContentView: View {
                     Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(secondary)
                 }
                 .padding(.horizontal, 10)
-                .frame(height: 75)
+                .frame(height: 68)
             }
         }
         .buttonStyle(.plain)
@@ -936,7 +936,7 @@ struct ContentView: View {
         let saved = outputURL.map { savedPath == $0.path } ?? false
         let outLabel = resolution == "4K" ? "4K" : "1080p"
         let outDims = resolution == "4K" ? "(3840 × 2160)" : "(1920 × 1080)"
-        return VStack(spacing: 12) {
+        return VStack(spacing: 10) {
             header("Result")
             statusCard(done: done, saved: saved)
             qualityCard(done: done)

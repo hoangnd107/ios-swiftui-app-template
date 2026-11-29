@@ -46,7 +46,7 @@ struct NaiseTheme {
 
     // Text
     var ink: Color { isDark ? Self.hex(0xF2F3F5) : Self.hex(0x0A0A0B) }
-    var secondary: Color { isDark ? Color.white.opacity(0.60) : Color.black.opacity(0.58) }
+    var secondary: Color { isDark ? Color.white.opacity(0.72) : Color.black.opacity(0.66) }
 
     // Background
     var backgroundTop: Color { isDark ? Self.hex(0x1A1B1E) : Self.hex(0xF3F4F6) }
