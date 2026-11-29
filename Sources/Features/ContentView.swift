@@ -387,13 +387,9 @@ struct ContentView: View {
     private var metalGradient: LinearGradient { theme.metalGradient }
 
     var body: some View {
-        GeometryReader { geometry in
-            let w = geometry.size.width
-            let h = geometry.size.height
-            // Keep all three pages within the usable iPhone safe area.
-            // Scale down only when necessary; never expand content to fill extra height.
-            let scale = min(1.0, w / 365.0, h / 690.0)
-            VStack(spacing: 0) {
+        ZStack(alignment: .bottom) {
+            appBackground.ignoresSafeArea()
+            ScrollView {
                 Group {
                     switch page {
                     case 1: enhanceScreen
@@ -401,14 +397,14 @@ struct ContentView: View {
                     default: homeScreen
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .top)
-                Spacer(minLength: 0)
-                navigationBar
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 92)
             }
-            .frame(width: w / scale, height: h / scale)
-            .scaleEffect(scale, anchor: .topLeading)
-            .frame(width: w, height: h, alignment: .topLeading)
-            .background { appBackground.ignoresSafeArea() }
+            .id(page)
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
+            navigationBar
         }
         .foregroundStyle(ink)
         .tint(accent)
@@ -442,85 +438,103 @@ struct ContentView: View {
         }
     }
 
-    // MARK: Building blocks
-    private func surface<Content: View>(radius: CGFloat = 16, @ViewBuilder _ content: () -> Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return content()
-            .background {
-                shape.fill(.ultraThinMaterial)
-                    .overlay { shape.fill(theme.cardFill) }
-                    .clipShape(shape)
+    // MARK: Building blocks (sizes follow the approved V1.0 preview, 393 pt wide)
+    private func glass<S: InsettableShape>(_ shape: S, strong: Bool = false) -> some View {
+        shape.fill(.ultraThinMaterial)
+            .overlay { shape.fill(strong ? theme.cardFillStrong : theme.cardFill) }
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(colors: [theme.cardStrokeTop, theme.cardStrokeBottom], startPoint: .top, endPoint: .bottom),
+                    lineWidth: 1
+                )
             }
-            .overlay { shape.strokeBorder(theme.cardStroke, lineWidth: 0.8) }
-            .shadow(color: theme.cardShadow, radius: 12, y: 4)
+            .shadow(color: theme.cardShadow, radius: 7, y: 6)
     }
 
-    private func gradientButton(_ title: String, symbol: String, gradient: LinearGradient, action: @escaping () -> Void) -> some View {
-        Button(action: action) { gradientLabel(title, symbol: symbol, gradient: gradient) }.buttonStyle(.plain)
+    private func surface<Content: View>(radius: CGFloat = 20, strong: Bool = false, @ViewBuilder _ content: () -> Content) -> some View {
+        content().background { glass(RoundedRectangle(cornerRadius: radius, style: .continuous), strong: strong) }
     }
 
-    private func gradientLabel(_ title: String, symbol: String, gradient: LinearGradient) -> some View {
-        Label(title, systemImage: symbol)
-            .font(.system(size: 14, weight: .semibold)).foregroundStyle(onMetal)
-            .frame(maxWidth: .infinity).frame(height: 42)
-            .background(gradient, in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(dark ? 0.45 : 0.30), lineWidth: 0.8))
-            .shadow(color: .black.opacity(dark ? 0.35 : 0.22), radius: 9, y: 3)
+    private func metalLabel(_ title: String, symbol: String) -> some View {
+        let shape = Capsule()
+        return HStack(spacing: 10) {
+            Image(systemName: symbol)
+            Text(title)
+        }
+        .font(.system(size: 18, weight: .semibold))
+        .foregroundStyle(onMetal)
+        .frame(maxWidth: .infinity)
+        .frame(height: 54)
+        .background {
+            shape.fill(metalGradient)
+                .overlay {
+                    shape.fill(LinearGradient(colors: [Color.white.opacity(0.16), Color.clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.52)))
+                }
+                .overlay { shape.strokeBorder(theme.highlight, lineWidth: 1) }
+                .shadow(color: theme.cardShadow, radius: 5, y: 5)
+        }
+    }
+
+    private func metalButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { metalLabel(title, symbol: symbol) }.buttonStyle(.plain)
     }
 
     private func glassButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(.system(size: 13, weight: .medium))
-                .frame(maxWidth: .infinity).frame(height: 38)
-                .background(dark ? AnyShapeStyle(Color.white.opacity(0.07)) : AnyShapeStyle(.thinMaterial), in: Capsule())
-                .overlay(Capsule().strokeBorder(.white.opacity(dark ? 0.14 : 0.9), lineWidth: 0.8))
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                Text(title)
+            }
+            .font(.system(size: 18, weight: .semibold))
+            .frame(maxWidth: .infinity)
+            .frame(height: 54)
+            .background { glass(Capsule()) }
         }.buttonStyle(.plain)
     }
 
-    private func navCircle(_ symbol: String, action: @escaping () -> Void) -> some View {
+    private func navCircle(_ symbol: String, size: CGFloat = 17, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
-                .frame(width: 28, height: 28)
-                .background(.thinMaterial, in: Circle())
-                .overlay(Circle().stroke(.white.opacity(dark ? 0.16 : 0.9), lineWidth: 0.7))
+            Image(systemName: symbol)
+                .font(.system(size: size, weight: .semibold))
+                .frame(width: 44, height: 44)
+                .background { glass(Circle()) }
         }.buttonStyle(.plain)
     }
 
     private func header(_ title: String) -> some View {
-        HStack {
-            navCircle("chevron.left") { page = page == 2 ? 1 : 0 }
-            Spacer()
-            Text(title).font(.system(size: 15, weight: .semibold))
-            Spacer()
-            navCircle("ellipsis") { settings = true }
-        }.frame(height: 32)
+        ZStack {
+            Text(title).font(.system(size: 22, weight: .bold))
+            HStack {
+                navCircle("chevron.left") { page = page == 2 ? 1 : 0 }
+                Spacer()
+                navCircle("ellipsis") { settings = true }
+            }
+        }.frame(height: 44)
     }
 
     private var navigationBar: some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        return HStack(spacing: 0) {
+        HStack(spacing: 0) {
             navItem("house.fill", "Home", 0)
             navItem("sparkles", "Enhance", 1)
             navItem("square.stack.3d.up", "Library", 2)
         }
-        .frame(height: 50)
-        .background { shape.fill(.ultraThinMaterial).overlay { shape.fill(dark ? .black.opacity(0.35) : .white.opacity(0.45)) } }
-        .clipShape(shape)
-        .overlay { shape.strokeBorder(.white.opacity(dark ? 0.20 : 0.95), lineWidth: 0.8) }
-        .padding(.horizontal, 13).padding(.bottom, 3)
+        .padding(4)
+        .frame(height: 64)
+        .background { glass(Capsule()) }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 4)
     }
 
     private func navItem(_ icon: String, _ label: String, _ destination: Int) -> some View {
         let on = page == destination
         return Button { page = destination } label: {
             VStack(spacing: 3) {
-                Image(systemName: icon).font(.system(size: 17))
-                    .shadow(color: on ? accent.opacity(0.25) : .clear, radius: 4)
-                Text(label).font(.system(size: 10, weight: on ? .semibold : .regular))
+                Image(systemName: icon).font(.system(size: 22))
+                Text(label).font(.system(size: 12, weight: .medium))
             }
-            .foregroundStyle(on ? accent : secondary)
-            .frame(maxWidth: .infinity).frame(height: 38)
+            .foregroundStyle(on ? ink : secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { if on { glass(Capsule(), strong: true) } }
         }.buttonStyle(.plain)
     }
 
@@ -537,110 +551,114 @@ struct ContentView: View {
 
     // Video playback is available only after a completed server download.
     // The source clip is never shown as an enhanced preview.
-    private func playerFrame(minHeight: CGFloat, maxHeight: CGFloat, result: Bool = false) -> some View {
-        let height = outputURL != nil && clip.aspectRatio < 1 ? maxHeight : minHeight
-        return GeometryReader { geometry in
-            ZStack {
-                Color.black.opacity(0.24)
-                if result, let url = outputURL {
-                    VideoPlayer(player: playerFor(url))
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                } else {
-                    VStack(spacing: 9) {
-                        Image(systemName: processing ? "hourglass" : "play.rectangle.on.rectangle")
-                            .font(.system(size: 25, weight: .light))
-                            .foregroundStyle(accent)
-                        Text("Preview available after processing")
-                            .font(.system(size: 12, weight: .medium))
+    private func playerFrame(height: CGFloat, radius: CGFloat = 28, result: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return ZStack {
+            if result, let url = outputURL {
+                VideoPlayer(player: playerFor(url))
+            } else {
+                VStack(spacing: 10) {
+                    Image(systemName: processing ? "hourglass" : "play.rectangle.on.rectangle")
+                        .font(.system(size: 34, weight: .light))
+                        .foregroundStyle(accent)
+                    Text("Preview available after processing")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(secondary)
+                        .multilineTextAlignment(.center)
+                    if processing {
+                        ProgressView(value: Double(progress), total: 100)
+                            .tint(accent)
+                            .frame(maxWidth: 200)
+                        Text("\(stage) · \(progress)%")
+                            .font(.system(size: 13))
                             .foregroundStyle(secondary)
-                            .multilineTextAlignment(.center)
-                        if processing {
-                            ProgressView(value: Double(progress), total: 100)
-                                .tint(accent)
-                                .frame(maxWidth: 170)
-                            Text("\(stage) · \(progress)%")
-                                .font(.system(size: 10))
-                                .foregroundStyle(secondary)
-                        }
                     }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                .padding(12)
             }
         }
+        .frame(maxWidth: .infinity)
         .frame(height: height)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color.black.opacity(dark ? 0.30 : 0.06))
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(theme.cardStrokeTop, lineWidth: 1) }
+        .shadow(color: theme.cardShadow, radius: 7, y: 6)
     }
 
-    // A gap that grows on tall phones (up to `max`) so the screen fills like the mockup.
-    private func flexGap(_ max: CGFloat) -> some View {
-        Spacer(minLength: 0).frame(maxHeight: max)
+    private func toolTile(_ symbol: String, _ title: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: symbol).font(.system(size: 24, weight: .light))
+            Text(title).font(.system(size: 14, weight: .medium))
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 76)
+        .background { glass(RoundedRectangle(cornerRadius: 20, style: .continuous)) }
     }
 
     private func statTriple(_ values: [(String, String, String)]) -> some View {
         HStack(spacing: 0) {
             ForEach(0..<3, id: \.self) { i in
                 VStack(spacing: 3) {
-                    Image(systemName: values[i].0).font(.system(size: 13)).foregroundStyle(secondary)
-                    Text(values[i].1).font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.65)
-                    Text(values[i].2).font(.system(size: 9)).foregroundStyle(secondary)
+                    Image(systemName: values[i].0).font(.system(size: 18)).foregroundStyle(secondary)
+                    Text(values[i].1).font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(values[i].2).font(.system(size: 13)).foregroundStyle(secondary)
                 }.frame(maxWidth: .infinity)
-                if i < 2 { Rectangle().fill(secondary.opacity(0.22)).frame(width: 1, height: 34) }
+                if i < 2 { Rectangle().fill(secondary.opacity(0.25)).frame(width: 1, height: 48) }
             }
-        }.padding(.vertical, 9)
+        }.padding(.vertical, 14).padding(.horizontal, 6)
+    }
+
+    private var playBadge: some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        return Image(systemName: "play.fill")
+            .font(.system(size: 22))
+            .foregroundStyle(theme.playGlyph)
+            .frame(width: 64, height: 52)
+            .background { shape.fill(LinearGradient(colors: [theme.playTop, theme.playBottom], startPoint: .top, endPoint: .bottom)) }
+            .overlay { shape.strokeBorder(theme.highlight, lineWidth: 1) }
+            .shadow(color: theme.cardShadow, radius: 4, y: 4)
     }
 
     // MARK: Home
     private var homeScreen: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Spacer()
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                playBadge
+                Spacer(minLength: 0)
                 Button { settings = true } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "crown.fill").font(.system(size: 13)).foregroundStyle(dark ? .white : ink)
-                        Text("Pro").font(.system(size: 14, weight: .semibold))
+                    HStack(spacing: 6) {
+                        Image(systemName: "crown.fill").font(.system(size: 18))
+                        Text("Pro").font(.system(size: 16, weight: .semibold))
                     }
-                    .padding(.horizontal, 13).frame(height: 32)
-                    .background(.thinMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(.white.opacity(dark ? 0.16 : 0.9), lineWidth: 0.7))
+                    .padding(.horizontal, 16)
+                    .frame(height: 44)
+                    .background { glass(Capsule()) }
                 }.buttonStyle(.plain)
-            }.frame(height: 38)
+                navCircle("gearshape", size: 19) { settings = true }
+            }
 
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Enhance Your\nVideos with AI").font(.system(size: 21, weight: .bold))
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Video Enhancement").font(.system(size: 28, weight: .bold))
+                Text("Enhance clarity, reduce noise, and make your videos look their best.")
+                    .font(.system(size: 17))
+                    .foregroundStyle(secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Restore clarity, boost quality, and\nmake every frame look its best.")
-                    .font(.system(size: 10)).foregroundStyle(secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 300, alignment: .leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(alignment: .trailing) {
-                if dark {
-                    Ellipse()
-                        .fill(LinearGradient(colors: [metalMid.opacity(0.22), metalDeep.opacity(0.12)], startPoint: .leading, endPoint: .trailing))
-                        .frame(width: 260, height: 90)
-                        .rotationEffect(.degrees(-25))
-                        .blur(radius: 28)
-                        .offset(x: 90, y: -10)
-                        .allowsHitTesting(false)
-                }
-            }
 
-            surface(radius: 16) {
-                playerFrame(minHeight: 160, maxHeight: 206)
-                    .padding(6)
-            }
+            playerFrame(height: 180)
 
-            HStack(spacing: 6) {
-                PhotosPicker(selection: $selected, matching: .videos) { toolLabel("arrow.triangle.2.circlepath", "Replace") }
+            HStack(spacing: 8) {
+                PhotosPicker(selection: $selected, matching: .videos) { toolTile("arrow.triangle.2.circlepath", "Replace") }
                     .buttonStyle(.plain).disabled(processing)
-                Button { failure = "Trim is not available yet; source video has not been changed." } label: { toolLabel("scissors", "Trim") }
+                Button { failure = "Trim is not available yet; source video has not been changed." } label: { toolTile("scissors", "Trim") }
                     .buttonStyle(.plain)
-                Button { if inputURL == nil { failure = "Import a video first." } else { showInfo = true } } label: { toolLabel("info.circle", "Details") }
+                Button { if inputURL == nil { failure = "Import a video first." } else { showInfo = true } } label: { toolTile("info.circle", "Details") }
                     .buttonStyle(.plain)
             }
 
-            surface(radius: 14) {
+            surface(radius: 20) {
                 statTriple([
                     ("timer", inputURL == nil ? "—" : mmss(clip.duration), "Duration"),
                     ("arrow.up.left.and.arrow.down.right", inputURL == nil ? "—" : "\(clip.width) × \(clip.height)", "Resolution"),
@@ -649,103 +667,104 @@ struct ContentView: View {
             }
 
             PhotosPicker(selection: $selected, matching: .videos) {
-                gradientLabel("Import Video", symbol: "plus", gradient: metalGradient)
+                metalLabel("Import Video", symbol: "plus")
             }.buttonStyle(.plain).disabled(processing)
-        }.padding(.horizontal, 14).padding(.top, 2).padding(.bottom, 8)
-    }
-
-    private func toolLabel(_ symbol: String, _ title: String) -> some View {
-        VStack(spacing: 4) {
-            Image(systemName: symbol).font(.system(size: 16))
-            Text(title).font(.system(size: 10, weight: .medium))
         }
-        .frame(maxWidth: .infinity).frame(height: 46)
-        .background(dark ? AnyShapeStyle(Color.white.opacity(0.07)) : AnyShapeStyle(.thinMaterial), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(dark ? 0.12 : 0.9), lineWidth: 0.8))
     }
 
     // MARK: Enhance
-    private func settingsLine(_ symbol: String, title: String, subtitle: String, @ViewBuilder trailing: () -> some View) -> some View {
-        HStack(spacing: 9) {
-            Image(systemName: symbol).font(.system(size: 14)).frame(width: 22)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 12, weight: .semibold))
-                Text(subtitle).font(.system(size: 8.5)).foregroundStyle(secondary)
+    private func settingsRow<Trailing: View>(_ symbol: String, title: String, subtitle: String, @ViewBuilder trailing: () -> Trailing) -> some View {
+        surface(radius: 18) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 18)).frame(width: 24)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                    Text(subtitle).font(.system(size: 12)).foregroundStyle(secondary).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 4)
+                trailing()
             }
-            Spacer(minLength: 3)
-            trailing()
-        }.padding(.horizontal, 11).frame(height: 44)
+            .padding(.horizontal, 14)
+            .frame(height: 58)
+        }
     }
 
     private func segmented(_ options: [String], selection: String, onSelect: @escaping (String) -> Void) -> some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 2) {
             ForEach(options, id: \.self) { option in
+                let on = selection == option
                 Button { onSelect(option) } label: {
-                    Text(option).font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(selection == option ? onMetal : ink)
-                        .padding(.horizontal, 11).frame(height: 26)
-                        .background { if selection == option { Capsule().fill(metalGradient) } }
+                    Text(option)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(on ? theme.selText : ink)
+                        .padding(.horizontal, 12)
+                        .frame(height: 34)
+                        .background { if on { Capsule().fill(theme.selFill) } }
                 }.buttonStyle(.plain)
             }
-        }.padding(2).background(inactiveFill, in: Capsule())
+        }
+        .padding(3)
+        .background(inactiveFill, in: Capsule())
     }
 
-    private var previewComparison: some View {
-        playerFrame(minHeight: 142, maxHeight: 188)
+    private var aiEnhancementCard: some View {
+        surface(radius: 20) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    Image(systemName: "sparkles").font(.system(size: 18)).frame(width: 24)
+                    Text("AI Enhancement").font(.system(size: 17, weight: .semibold))
+                    Spacer(minLength: 0)
+                    Toggle("", isOn: $aiEnhance).labelsHidden().toggleStyle(NaiseToggleStyle())
+                }
+                if processing {
+                    ProgressView(value: Double(progress), total: 100).tint(accent)
+                    Text("\(stage) · \(progress)%").font(.system(size: 13)).foregroundStyle(secondary)
+                } else {
+                    ForEach(["Upscale & add detail", "Reduce noise & clean artifacts", "Improve color & dynamic range"], id: \.self) { line in
+                        HStack(spacing: 12) {
+                            Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).frame(width: 24)
+                            Text(line).font(.system(size: 14))
+                        }
+                        .opacity(aiEnhance ? 1 : 0.4)
+                    }
+                }
+            }
+            .padding(14)
+        }
     }
 
     private var enhanceScreen: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             header("Enhance")
-            surface(radius: 16) { previewComparison.padding(6) }
-            HStack(spacing: 6) {
-                Image(systemName: "sparkles").foregroundStyle(accent)
-                Text("Enhancement Settings").font(.system(size: 12.5, weight: .semibold))
-                Spacer()
+            playerFrame(height: 162, radius: 24)
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles").font(.system(size: 17)).foregroundStyle(accent)
+                Text("Enhancement Settings").font(.system(size: 17, weight: .semibold))
+                Spacer(minLength: 0)
             }
-            VStack(spacing: 6) {
-                surface(radius: 14) {
-                    Menu {
-                        ForEach(["YouTube", "TikTok", "Instagram", "WhatsApp"], id: \.self) { name in
-                            Button(name) { platform = name }
-                        }
-                    } label: {
-                        settingsLine("square.stack.3d.up", title: "Platform", subtitle: "Optimize for your target platform") {
-                            HStack(spacing: 3) { Text(platform); Image(systemName: "chevron.right").font(.system(size: 9)) }
-                                .font(.system(size: 10.5)).foregroundStyle(ink)
-                        }
-                    }.buttonStyle(.plain)
-                }
-                surface(radius: 14) {
-                    settingsLine("play.rectangle", title: "Resolution", subtitle: "Output video quality") {
-                        segmented(["1080p", "4K"], selection: resolution) { resolution = $0 }
+            VStack(spacing: 8) {
+                Menu {
+                    ForEach(["YouTube", "TikTok", "Instagram", "WhatsApp"], id: \.self) { name in
+                        Button(name) { platform = name }
                     }
-                }
-                surface(radius: 14) {
-                    settingsLine("film", title: "Frame Rate", subtitle: "Smoother, more natural motion") {
-                        segmented(["30 FPS", "60 FPS"], selection: "\(fps) FPS") { fps = $0.hasPrefix("30") ? 30 : 60 }
+                } label: {
+                    settingsRow("square.stack.3d.up", title: "Platform", subtitle: "Optimize for your target platform") {
+                        HStack(spacing: 4) {
+                            Text(platform)
+                            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                        }
+                        .font(.system(size: 15))
+                        .foregroundStyle(ink)
                     }
+                }.buttonStyle(.plain)
+                settingsRow("play.rectangle", title: "Resolution", subtitle: "Higher quality, larger size") {
+                    segmented(["1080p", "4K"], selection: resolution) { resolution = $0 }
+                }
+                settingsRow("film", title: "Frame Rate", subtitle: "Smoother motion") {
+                    segmented(["30 FPS", "60 FPS"], selection: "\(fps) FPS") { fps = $0.hasPrefix("30") ? 30 : 60 }
                 }
             }
-            surface(radius: 15) {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 7) {
-                        Image(systemName: "sparkles").foregroundStyle(accent)
-                        Text("AI Enhancement").font(.system(size: 12, weight: .semibold))
-                        Spacer()
-                        Toggle("", isOn: $aiEnhance).labelsHidden().tint(metalDeep).scaleEffect(0.82)
-                    }
-                    if !processing {
-                        ForEach(["Upscale & add detail", "Reduce noise & clean artifacts", "Improve color & dynamic range"], id: \.self) { line in
-                            Label(line, systemImage: "checkmark").font(.system(size: 10)).foregroundStyle(ink.opacity(0.9))
-                        }
-                    }
-                    if processing {
-                        ProgressView(value: Double(progress), total: 100).tint(accent)
-                        Text("\(stage) · \(progress)%").font(.system(size: 9)).foregroundStyle(secondary)
-                    }
-                }.padding(.horizontal, 12).padding(.vertical, 9)
-            }
+            aiEnhancementCard
             if processing {
                 exportProgressButton
                 glassButton("Stop checking status", symbol: "pause.circle") {
@@ -754,7 +773,7 @@ struct ContentView: View {
                     stage = "Job continues on PC; reopen to reconnect"
                 }
             } else {
-                gradientButton("Enhance & Export", symbol: "sparkles", gradient: metalGradient) {
+                metalButton("Enhance & Export", symbol: "sparkles") {
                     if inputURL == nil {
                         failure = "Import a video first (Home → Import Video)."
                     } else if serverURL.isEmpty {
@@ -765,7 +784,7 @@ struct ContentView: View {
                     }
                 }
             }
-        }.padding(.horizontal, 14).padding(.top, 2).padding(.bottom, 8)
+        }
     }
 
     private var exportProgressButton: some View {
@@ -775,18 +794,18 @@ struct ContentView: View {
                 Capsule().fill(onMetal.opacity(0.22))
                     .frame(width: g.size.width * CGFloat(min(max(progress, 0), 100)) / 100)
                     .animation(.easeOut(duration: 0.4), value: progress)
-                HStack(spacing: 6) {
-                    ProgressView().tint(onMetal).scaleEffect(0.7)
-                    Text("Enhancing… \(progress)%").font(.system(size: 14, weight: .semibold))
+                HStack(spacing: 8) {
+                    ProgressView().tint(onMetal)
+                    Text("Enhancing… \(progress)%").font(.system(size: 18, weight: .semibold))
                 }
                 .foregroundStyle(onMetal)
                 .frame(maxWidth: .infinity)
             }
         }
-        .frame(height: 42)
+        .frame(height: 54)
         .clipShape(Capsule())
-        .overlay(Capsule().strokeBorder(.white.opacity(dark ? 0.45 : 0.30), lineWidth: 0.8))
-        .shadow(color: .black.opacity(dark ? 0.35 : 0.22), radius: 9, y: 3)
+        .overlay(Capsule().strokeBorder(theme.highlight, lineWidth: 1))
+        .shadow(color: theme.cardShadow, radius: 5, y: 5)
     }
 
     // MARK: Result (only real values: resolution, FPS, file size)
@@ -795,89 +814,138 @@ struct ContentView: View {
         return source > 0 ? (resolution == "4K" ? 2160 : 1080) / source : 0
     }
 
+    private func statusCard(done: Bool, saved: Bool) -> some View {
+        let title = saved ? "Video Saved Successfully" : done ? "Video Enhanced Successfully" : processing ? "Enhancing Your Video" : "No enhanced video yet"
+        let subtitle = saved ? "Your video has been enhanced and\nsaved to your library." : done ? "Your video has been enhanced and\nis ready to save or share." : processing ? "Processing \(progress)% · \(stage)" : "Your result will appear here after export."
+        return surface(radius: 28) {
+            VStack(spacing: 7) {
+                ZStack {
+                    glass(Circle(), strong: true).frame(width: 68, height: 68)
+                    Image(systemName: done ? "checkmark" : "clock")
+                        .font(.system(size: 30, weight: .bold))
+                        .foregroundStyle(accent)
+                    Image(systemName: "sparkle").font(.system(size: 11, weight: .bold)).foregroundStyle(secondary)
+                        .offset(x: -48, y: 10).opacity(sparklePulse ? 1 : 0.3).scaleEffect(sparklePulse ? 1.1 : 0.8)
+                    Image(systemName: "sparkle").font(.system(size: 9, weight: .bold)).foregroundStyle(secondary)
+                        .offset(x: 46, y: -26).opacity(sparklePulse ? 0.3 : 1).scaleEffect(sparklePulse ? 0.8 : 1.1)
+                }
+                .scaleEffect(badgePop ? 1 : 0.6)
+                .opacity(badgePop ? 1 : 0)
+                .onAppear {
+                    badgePop = false
+                    withAnimation(.spring(response: 0.5, dampingFraction: 0.55)) { badgePop = true }
+                    withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { sparklePulse = true }
+                }
+                Text(title).font(.system(size: 22, weight: .bold)).multilineTextAlignment(.center)
+                Text(subtitle).font(.system(size: 15)).foregroundStyle(secondary).multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .padding(.horizontal, 16)
+        }
+    }
+
+    @ViewBuilder
+    private func qualityValue(active: Bool) -> some View {
+        if active {
+            (Text(String(format: "%.1f", scaleGain)).font(.system(size: 40, weight: .bold))
+                + Text("×").font(.system(size: 26, weight: .semibold)))
+                .lineLimit(1)
+                .fixedSize()
+        } else {
+            Text("—").font(.system(size: 40, weight: .bold))
+        }
+    }
+
+    private func qualityCard(done: Bool) -> some View {
+        let active = done && scaleGain > 0
+        let badge = "+\(Int(max(0, (scaleGain - 1) * 100)))%"
+        return surface(radius: 24) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "chart.bar.fill").font(.system(size: 16))
+                    Text("Quality Improvement").font(.system(size: 16, weight: .semibold))
+                }
+                HStack(alignment: .bottom, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        qualityValue(active: active)
+                        Text("Resolution ↑")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(theme.selText)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(theme.selFill))
+                    }
+                    qualityChart(active: active, badge: badge)
+                }
+            }
+            .padding(14)
+        }
+    }
+
+    private func resultTile(symbol: String, value: String, caption: String, small: String? = nil) -> some View {
+        surface(radius: 20) {
+            VStack(spacing: 1) {
+                Image(systemName: symbol).font(.system(size: 18)).foregroundStyle(secondary)
+                Text(value).font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                Text(caption).font(.system(size: 13)).foregroundStyle(secondary)
+                if let small {
+                    Text(small).font(.system(size: 11)).foregroundStyle(secondary)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 92)
+            .padding(.horizontal, 4)
+        }
+    }
+
+    private func resultFileRow(done: Bool, outLabel: String) -> some View {
+        Button {
+            if outputURL != nil { showResultPlayer = true }
+        } label: {
+            surface(radius: 20) {
+                HStack(spacing: 12) {
+                    Image(systemName: outputURL == nil ? "film" : "play.rectangle.fill")
+                        .font(.system(size: 22))
+                        .foregroundStyle(accent)
+                        .frame(width: 88, height: 52)
+                        .background(inactiveFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("My Video (Enhanced).mp4").font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                        Text(done ? "\(outLabel) · \(fps) FPS · \(outputURL.map { fileSizeText($0) } ?? "")" : "Process a clip to enable sharing")
+                            .font(.system(size: 13))
+                            .foregroundStyle(secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(secondary)
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 75)
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(outputURL == nil)
+    }
+
     private var resultScreen: some View {
         let done = outputURL != nil
         let saved = outputURL.map { savedPath == $0.path } ?? false
         let outLabel = resolution == "4K" ? "4K" : "1080p"
         let outDims = resolution == "4K" ? "(3840 × 2160)" : "(1920 × 1080)"
-        return VStack(spacing: 8) {
+        return VStack(spacing: 12) {
             header("Result")
-            surface(radius: 16) {
-                VStack(spacing: 5) {
-                    ZStack {
-                        Circle().strokeBorder(LinearGradient(colors: [metalMid, metalDeep], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2.5)
-                            .frame(width: 52, height: 52)
-                            .shadow(color: accent.opacity(0.22), radius: 6)
-                        Image(systemName: done ? "checkmark" : "clock").font(.system(size: 22, weight: .bold)).foregroundStyle(accent)
-                        Image(systemName: "sparkle").font(.system(size: 9, weight: .bold)).foregroundStyle(metalDeep)
-                            .offset(x: -36, y: 8).opacity(sparklePulse ? 1 : 0.3).scaleEffect(sparklePulse ? 1.1 : 0.8)
-                        Image(systemName: "sparkle").font(.system(size: 7, weight: .bold)).foregroundStyle(metalMid)
-                            .offset(x: 34, y: -22).opacity(sparklePulse ? 0.3 : 1).scaleEffect(sparklePulse ? 0.8 : 1.1)
-                    }
-                    .scaleEffect(badgePop ? 1 : 0.6)
-                    .opacity(badgePop ? 1 : 0)
-                    .onAppear {
-                        badgePop = false
-                        withAnimation(.spring(response: 0.5, dampingFraction: 0.55)) { badgePop = true }
-                        withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { sparklePulse = true }
-                    }
-                    Text(saved ? "Video Saved Successfully" : done ? "Video Enhanced Successfully" : processing ? "Enhancing Your Video" : "No enhanced video yet")
-                        .font(.system(size: 14, weight: .semibold))
-                    Text(saved ? "Your video has been enhanced and\nsaved to your library." : done ? "Your video has been enhanced and\nis ready to save or share." : processing ? "Processing \(progress)% · \(stage)" : "Your result will appear here after export.")
-                        .font(.system(size: 9.5)).foregroundStyle(secondary).multilineTextAlignment(.center)
-                }.frame(maxWidth: .infinity).padding(.vertical, 12)
+            statusCard(done: done, saved: saved)
+            qualityCard(done: done)
+            HStack(spacing: 8) {
+                resultTile(symbol: "sparkles.tv", value: done ? outLabel : "—", caption: "Resolution", small: done ? outDims : nil)
+                resultTile(symbol: "square.stack.3d.up", value: done ? "\(fps) FPS" : "—", caption: "Frame Rate")
+                resultTile(symbol: "externaldrive", value: outputURL.map { fileSizeText($0) } ?? "—", caption: "File Size")
             }
-            surface(radius: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "chart.bar.fill").foregroundStyle(accent)
-                        Text("Quality Improvement").font(.system(size: 11.5, weight: .semibold))
-                    }
-                    HStack(alignment: .center, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(done && scaleGain > 0 ? String(format: "%.1f×", scaleGain) : "—")
-                                .font(.system(size: 26, weight: .bold))
-                            Text("Resolution ↑").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(onMetal)
-                                .padding(.horizontal, 8).padding(.vertical, 3).background(metalGradient, in: Capsule())
-                        }.frame(width: 104, alignment: .leading)
-                        qualityChart(active: done && scaleGain > 0,
-                                     badge: "+\(Int(max(0, (scaleGain - 1) * 100)))%")
-                    }
-                }.padding(11)
-            }
-            HStack(spacing: 6) {
-                resultTile("sparkles.tv", done ? outLabel : "—", done ? outDims : "Resolution", highlight: done)
-                resultTile("square.stack.3d.up", done ? "\(fps) FPS" : "—", "Frame Rate")
-                resultTile("externaldrive", outputURL.map { fileSizeText($0) } ?? "—", "File Size")
-            }
-            Button {
-                if outputURL != nil { showResultPlayer = true }
-            } label: {
-                surface(radius: 14) {
-                    HStack(spacing: 10) {
-                        Image(systemName: outputURL == nil ? "film" : "play.rectangle.fill")
-                        .font(.system(size: 19))
-                        .foregroundStyle(accent)
-                        .frame(width: 52, height: 40)
-                        .background(inactiveFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("My Video (Enhanced).mp4").font(.system(size: 11, weight: .semibold)).lineLimit(1)
-                        Text(done ? "\(outLabel) · \(fps) FPS · \(outputURL.map { fileSizeText($0) } ?? "")" : "Process a clip to enable sharing")
-                            .font(.system(size: 9)).foregroundStyle(secondary)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(secondary)
-                    }.padding(9)
-                }
-            }
-            .buttonStyle(.plain)
-            .disabled(outputURL == nil)
+            resultFileRow(done: done, outLabel: outLabel)
             if let outputURL {
-                gradientButton(
-                    "Share WhatsApp",
-                    symbol: "square.and.arrow.up",
-                    gradient: metalGradient
-                ) {
+                metalButton("Share WhatsApp", symbol: "square.and.arrow.up") {
                     if let whatsappURL {
                         shareItem = NaiseShareItem(url: whatsappURL)
                     } else {
@@ -891,56 +959,72 @@ struct ContentView: View {
                     Button {
                         shareItem = NaiseShareItem(url: outputURL)
                     } label: {
-                        Label(
-                            "Share Premium Original",
-                            systemImage: "square.and.arrow.up"
-                        )
+                        Label("Share Premium Original", systemImage: "square.and.arrow.up")
                     }
                 }
                 glassButton(isSavingToPhotos ? "Saving..." : saved ? "Saved to Photos ✓" : "Save to Photos", symbol: "square.and.arrow.down") {
                     Task { await saveToPhotos(outputURL) }
                 }.disabled(saved || isSavingToPhotos)
             } else {
-                gradientButton("Go to Enhance", symbol: "sparkles", gradient: metalGradient) { page = 1 }
+                metalButton("Go to Enhance", symbol: "sparkles") { page = 1 }
                 glassButton("Save to Photos", symbol: "square.and.arrow.down") {}.disabled(true).opacity(0.55)
             }
-        }.padding(.horizontal, 14).padding(.top, 2).padding(.bottom, 8)
+        }
     }
 
-    private func resultTile(_ symbol: String, _ value: String, _ caption: String, highlight: Bool = false) -> some View {
-        surface(radius: 14) {
-            VStack(spacing: 3) {
-                Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(highlight ? accent : secondary)
-                Text(value).font(.system(size: 13, weight: .bold)).foregroundStyle(highlight ? accent : ink)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                Text(caption).font(.system(size: 8.5)).foregroundStyle(secondary)
-                    .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity).frame(height: 62).padding(.horizontal, 4)
-        }
+    private func chartCurve(_ sx: CGFloat, _ sy: CGFloat) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 4 * sx, y: 52 * sy))
+        p.addCurve(to: CGPoint(x: 80 * sx, y: 44 * sy), control1: CGPoint(x: 30 * sx, y: 50 * sy), control2: CGPoint(x: 50 * sx, y: 48 * sy))
+        p.addCurve(to: CGPoint(x: 150 * sx, y: 28 * sy), control1: CGPoint(x: 110 * sx, y: 40 * sy), control2: CGPoint(x: 120 * sx, y: 40 * sy))
+        p.addCurve(to: CGPoint(x: 174 * sx, y: 12 * sy), control1: CGPoint(x: 180 * sx, y: 16 * sy), control2: CGPoint(x: 168 * sx, y: 14 * sy))
+        return p
+    }
+
+    private func chartArea(_ sx: CGFloat, _ sy: CGFloat) -> Path {
+        var p = chartCurve(sx, sy)
+        p.addLine(to: CGPoint(x: 174 * sx, y: 64 * sy))
+        p.addLine(to: CGPoint(x: 4 * sx, y: 64 * sy))
+        p.closeSubpath()
+        return p
     }
 
     private func qualityChart(active: Bool, badge: String) -> some View {
-        let line = active ? AnyShapeStyle(metalGradient) : AnyShapeStyle(Color.gray.opacity(0.4))
-        return ZStack(alignment: .topTrailing) {
-            Path { p in
-                p.move(to: CGPoint(x: 0, y: 50))
-                p.addCurve(to: CGPoint(x: 150, y: 12), control1: CGPoint(x: 50, y: 48), control2: CGPoint(x: 95, y: 18))
-            }
-            .trim(from: 0, to: active ? chartDrawn : 1)
-            .stroke(line, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-            Path { p in
-                p.move(to: CGPoint(x: 0, y: 50))
-                p.addCurve(to: CGPoint(x: 150, y: 12), control1: CGPoint(x: 50, y: 48), control2: CGPoint(x: 95, y: 18))
-                p.addLine(to: CGPoint(x: 150, y: 58)); p.addLine(to: CGPoint(x: 0, y: 58)); p.closeSubpath()
-            }.fill(LinearGradient(colors: [(active ? metalDeep : .gray).opacity(0.22), .clear], startPoint: .top, endPoint: .bottom))
-            if active {
-                Circle().fill(.white).overlay(Circle().stroke(metalDeep, lineWidth: 2)).frame(width: 7, height: 7).offset(x: 3, y: 9)
-                Text(badge).font(.system(size: 8.5, weight: .bold)).foregroundStyle(onMetal)
-                    .padding(.horizontal, 7).padding(.vertical, 3).background(metalGradient, in: Capsule()).offset(y: -9)
+        let line = active ? AnyShapeStyle(ink) : AnyShapeStyle(Color.gray.opacity(0.4))
+        return GeometryReader { geo in
+            let sx = geo.size.width / 180
+            let sy = geo.size.height / 64
+            let curve = chartCurve(sx, sy)
+            let area = chartArea(sx, sy)
+            ZStack(alignment: .topLeading) {
+                ForEach([16, 32, 48], id: \.self) { y in
+                    Path { p in
+                        p.move(to: CGPoint(x: 0, y: CGFloat(y) * sy))
+                        p.addLine(to: CGPoint(x: geo.size.width, y: CGFloat(y) * sy))
+                    }.stroke(ink.opacity(0.12), lineWidth: 0.6)
+                }
+                area.fill(LinearGradient(colors: [ink.opacity(active ? 0.18 : 0.08), Color.clear], startPoint: .top, endPoint: .bottom))
+                curve.trim(from: 0, to: active ? chartDrawn : 1)
+                    .stroke(line, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                if active {
+                    Circle().fill(ink).frame(width: 7, height: 7)
+                        .position(x: 174 * sx, y: 12 * sy)
+                }
             }
         }
-        .frame(width: 150, height: 58)
+        .frame(height: 64)
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .topTrailing) {
+            if active {
+                Text(badge)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(theme.selText)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(theme.selFill))
+                    .offset(y: -6)
+            }
+        }
         .onAppear {
             chartDrawn = 0
             withAnimation(.easeOut(duration: 1.4)) { chartDrawn = 1 }
