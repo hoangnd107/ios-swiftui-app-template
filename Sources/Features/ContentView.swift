@@ -349,9 +349,17 @@ struct ContentView: View {
 
     // NAISE_DUAL_OUTPUT_V1
     @State private var whatsappURL: URL?
+
+    // NAISE_WA_OUTPUT_FIX_V1
+    private var resultOutputURL: URL? {
+        if platform == "WhatsApp" {
+            return whatsappURL
+        }
+        return outputURL
+    }
     @State private var whatsappError: String?
     @State private var clip = NaiseClipInfo()
-    @State private var platform = "YouTube"
+    @State private var platform = "WhatsApp"
     @State private var resolution = "4K"
     @State private var fps = 60
     @State private var aiEnhance = true
@@ -410,7 +418,7 @@ struct ContentView: View {
         .sheet(isPresented: $settings) { serverSettings }
         .sheet(item: $shareItem) { NaiseShareSheet(url: $0.url) }
         .sheet(isPresented: $showResultPlayer) {
-            if let url = outputURL {
+            if let url = resultOutputURL {
                 VideoPlayer(player: playerFor(url))
                     .background(Color.black)
                     .presentationDetents([.large])
@@ -552,7 +560,7 @@ struct ContentView: View {
     private func playerFrame(height: CGFloat, radius: CGFloat = 28, result: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return ZStack {
-            if result, let url = outputURL {
+            if result, let url = resultOutputURL {
                 VideoPlayer(player: playerFor(url))
             } else {
                 VStack(spacing: 10) {
@@ -903,18 +911,18 @@ struct ContentView: View {
 
     private func resultFileRow(done: Bool, outLabel: String) -> some View {
         Button {
-            if outputURL != nil { showResultPlayer = true }
+            if resultOutputURL != nil { showResultPlayer = true }
         } label: {
             surface(radius: 20) {
                 HStack(spacing: 12) {
-                    Image(systemName: outputURL == nil ? "film" : "play.rectangle.fill")
+                    Image(systemName: resultOutputURL == nil ? "film" : "play.rectangle.fill")
                         .font(.system(size: 20))
                         .foregroundStyle(accent)
                         .frame(width: 88, height: 52)
                         .background(inactiveFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("My Video (Enhanced).mp4").font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                        Text(done ? "\(outLabel) · \(fps) FPS · \(outputURL.map { fileSizeText($0) } ?? "")" : "Process a clip to enable sharing")
+                        Text(done ? "\(outLabel) · \(fps) FPS · \(resultOutputURL.map { fileSizeText($0) } ?? "")" : "Process a clip to enable sharing")
                             .font(.system(size: 13))
                             .foregroundStyle(secondary)
                             .lineLimit(1)
@@ -928,12 +936,12 @@ struct ContentView: View {
             }
         }
         .buttonStyle(.plain)
-        .disabled(outputURL == nil)
+        .disabled(resultOutputURL == nil)
     }
 
     private var resultScreen: some View {
-        let done = outputURL != nil
-        let saved = outputURL.map { savedPath == $0.path } ?? false
+        let done = resultOutputURL != nil
+        let saved = resultOutputURL.map { savedPath == $0.path } ?? false
         let outLabel = resolution == "4K" ? "4K" : "1080p"
         let outDims = resolution == "4K" ? "(3840 × 2160)" : "(1920 × 1080)"
         return VStack(spacing: 10) {
@@ -943,7 +951,7 @@ struct ContentView: View {
             HStack(spacing: 8) {
                 resultTile(symbol: "sparkles.tv", value: done ? outLabel : "—", caption: "Resolution", small: done ? outDims : nil)
                 resultTile(symbol: "square.stack.3d.up", value: done ? "\(fps) FPS" : "—", caption: "Frame Rate")
-                resultTile(symbol: "externaldrive", value: outputURL.map { fileSizeText($0) } ?? "—", caption: "File Size")
+                resultTile(symbol: "externaldrive", value: resultOutputURL.map { fileSizeText($0) } ?? "—", caption: "File Size")
             }
             resultFileRow(done: done, outLabel: outLabel)
             if let outputURL {
@@ -965,8 +973,14 @@ struct ContentView: View {
                     }
                 }
                 glassButton(isSavingToPhotos ? "Saving..." : saved ? "Saved to Photos ✓" : "Save to Photos", symbol: "square.and.arrow.down") {
-                    Task { await saveToPhotos(outputURL) }
-                }.disabled(saved || isSavingToPhotos)
+                    Task {
+                        guard let selectedOutput = resultOutputURL else {
+                            failure = "WhatsApp Optimized video is unavailable."
+                            return
+                        }
+                        await saveToPhotos(selectedOutput)
+                    }
+                }.disabled(saved || isSavingToPhotos || resultOutputURL == nil)
             } else {
                 metalButton("Go to Enhance", symbol: "sparkles") { page = 1 }
                 glassButton("Save to Photos", symbol: "square.and.arrow.down") {}.disabled(true).opacity(0.55)
@@ -1599,7 +1613,7 @@ struct ContentView: View {
             return
         }
 
-        guard outputURL == url else {
+        guard resultOutputURL == url else {
             return
         }
 
@@ -1684,7 +1698,7 @@ struct ContentView: View {
                 return
             }
 
-            guard outputURL == url else {
+            guard resultOutputURL == url else {
                 return
             }
 
@@ -1705,7 +1719,7 @@ struct ContentView: View {
                 )
             }
 
-            if outputURL == url {
+            if resultOutputURL == url {
                 savedPath = url.path
             }
 
