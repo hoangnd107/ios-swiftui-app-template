@@ -387,25 +387,23 @@ struct ContentView: View {
     private var metalGradient: LinearGradient { theme.metalGradient }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            appBackground.ignoresSafeArea()
-            ScrollView {
-                Group {
-                    switch page {
-                    case 1: enhanceScreen
-                    case 2: resultScreen
-                    default: homeScreen
-                    }
+        ScrollView {
+            Group {
+                switch page {
+                case 1: enhanceScreen
+                case 2: resultScreen
+                default: homeScreen
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 92)
             }
-            .id(page)
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize)
-            navigationBar
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 14)
         }
+        .id(page)
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom, spacing: 0) { navigationBar }
+        .background { appBackground.ignoresSafeArea() }
         .foregroundStyle(ink)
         .tint(accent)
         .onChange(of: selected) { _, next in Task { await importVideo(next) } }
@@ -599,9 +597,9 @@ struct ContentView: View {
         HStack(spacing: 0) {
             ForEach(0..<3, id: \.self) { i in
                 VStack(spacing: 3) {
-                    Image(systemName: values[i].0).font(.system(size: 18)).foregroundStyle(secondary)
-                    Text(values[i].1).font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6)
-                    Text(values[i].2).font(.system(size: 13)).foregroundStyle(secondary)
+                    Image(systemName: values[i].0).font(.system(size: 18)).foregroundStyle(secondary).frame(height: 22)
+                    Text(values[i].1).font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6).frame(height: 22)
+                    Text(values[i].2).font(.system(size: 13)).foregroundStyle(secondary).frame(height: 18)
                 }.frame(maxWidth: .infinity)
                 if i < 2 { Rectangle().fill(secondary.opacity(0.25)).frame(width: 1, height: 48) }
             }
@@ -696,6 +694,8 @@ struct ContentView: View {
                 Button { onSelect(option) } label: {
                     Text(option)
                         .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                        .fixedSize()
                         .foregroundStyle(on ? theme.selText : ink)
                         .padding(.horizontal, 12)
                         .frame(height: 34)
@@ -705,6 +705,7 @@ struct ContentView: View {
         }
         .padding(3)
         .background(inactiveFill, in: Capsule())
+        .layoutPriority(1)
     }
 
     private var aiEnhancementCard: some View {
@@ -886,15 +887,16 @@ struct ContentView: View {
     private func resultTile(symbol: String, value: String, caption: String, small: String? = nil) -> some View {
         surface(radius: 20) {
             VStack(spacing: 1) {
-                Image(systemName: symbol).font(.system(size: 18)).foregroundStyle(secondary)
-                Text(value).font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
-                Text(caption).font(.system(size: 13)).foregroundStyle(secondary)
+                Image(systemName: symbol).font(.system(size: 18)).foregroundStyle(secondary).frame(height: 22)
+                Text(value).font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6).frame(height: 26)
+                Text(caption).font(.system(size: 13)).foregroundStyle(secondary).frame(height: 18)
                 if let small {
                     Text(small).font(.system(size: 11)).foregroundStyle(secondary)
                 }
             }
+            .padding(.top, 12)
             .frame(maxWidth: .infinity)
-            .frame(height: 92)
+            .frame(height: 100, alignment: .top)
             .padding(.horizontal, 4)
         }
     }
@@ -977,7 +979,7 @@ struct ContentView: View {
         p.move(to: CGPoint(x: 4 * sx, y: 52 * sy))
         p.addCurve(to: CGPoint(x: 80 * sx, y: 44 * sy), control1: CGPoint(x: 30 * sx, y: 50 * sy), control2: CGPoint(x: 50 * sx, y: 48 * sy))
         p.addCurve(to: CGPoint(x: 150 * sx, y: 28 * sy), control1: CGPoint(x: 110 * sx, y: 40 * sy), control2: CGPoint(x: 120 * sx, y: 40 * sy))
-        p.addCurve(to: CGPoint(x: 174 * sx, y: 12 * sy), control1: CGPoint(x: 180 * sx, y: 16 * sy), control2: CGPoint(x: 168 * sx, y: 14 * sy))
+        p.addCurve(to: CGPoint(x: 174 * sx, y: 12 * sy), control1: CGPoint(x: 162 * sx, y: 22 * sy), control2: CGPoint(x: 168 * sx, y: 14 * sy))
         return p
     }
 
