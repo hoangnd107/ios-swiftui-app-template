@@ -342,6 +342,7 @@ struct ContentView: View {
     @State private var serverToken = ""
     @AppStorage("naiseLastJobID") private var lastJobID = ""
     @AppStorage("naiseLastJobBase") private var lastJobBase = ""
+    @AppStorage(NaiseAppearance.storageKey) private var appearanceRaw = NaiseAppearance.system.rawValue
     @State private var selected: PhotosPickerItem?
     @State private var inputURL: URL?
     @State private var outputURL: URL?
@@ -350,9 +351,9 @@ struct ContentView: View {
     @State private var whatsappURL: URL?
     @State private var whatsappError: String?
     @State private var clip = NaiseClipInfo()
-    @State private var platform = "WhatsApp"
+    @State private var platform = "YouTube"
     @State private var resolution = "4K"
-    private let fps = 60
+    @State private var fps = 60
     @State private var aiEnhance = true
     @State private var page = 0
     @State private var processing = false
@@ -361,9 +362,6 @@ struct ContentView: View {
     @State private var failure: String?
     @State private var settings = false
     @State private var shareItem: NaiseShareItem?
-    @State private var showCaptionEditor = false
-    @State private var caption = ""
-    @State private var exportHQ = false
     @State private var savedPath: String?
     @State private var isSavingToPhotos = false
     @State private var player: AVPlayer?
@@ -375,23 +373,18 @@ struct ContentView: View {
     @State private var badgePop = false
     @State private var sparklePulse = false
 
-    // MARK: Tokens
-    private var dark: Bool { scheme == .dark }
-    private var ink: Color { dark ? .white : Color(red: 0.07, green: 0.09, blue: 0.16) }
-    private var secondary: Color { dark ? Color(red: 0.66, green: 0.69, blue: 0.78) : Color(red: 0.42, green: 0.46, blue: 0.57) }
-    private var bg: Color { dark ? Color(white: 0.025) : Color(white: 0.965) }
-    private var blue: Color { Color(red: 0.10, green: 0.38, blue: 1.0) }
-    private var cyan: Color { Color(red: 0.17, green: 0.62, blue: 1.0) }
-    private var violet: Color { Color(red: 0.62, green: 0.27, blue: 0.98) }
-    private var accent: Color { dark ? Color(red: 0.70, green: 0.45, blue: 1.0) : blue }
-    private var inactiveFill: Color { dark ? Color.white.opacity(0.09) : Color(red: 0.90, green: 0.92, blue: 0.97) }
-    private var blueGradient: LinearGradient {
-        LinearGradient(colors: [cyan, blue], startPoint: .leading, endPoint: .trailing)
-    }
-    private var purpleGradient: LinearGradient {
-        LinearGradient(colors: [violet, Color(red: 0.36, green: 0.35, blue: 1.0)], startPoint: .leading, endPoint: .trailing)
-    }
-    private var shareGradient: LinearGradient { dark ? purpleGradient : blueGradient }
+    // MARK: Tokens (centralized in NaiseTheme.swift)
+    private var theme: NaiseTheme { NaiseTheme(isDark: scheme == .dark) }
+    private var dark: Bool { theme.isDark }
+    private var ink: Color { theme.ink }
+    private var secondary: Color { theme.secondary }
+    private var metalLight: Color { theme.metalLight }
+    private var metalMid: Color { theme.metalMid }
+    private var metalDeep: Color { theme.metalDeep }
+    private var accent: Color { theme.accent }
+    private var onMetal: Color { theme.onMetal }
+    private var inactiveFill: Color { theme.inactiveFill }
+    private var metalGradient: LinearGradient { theme.metalGradient }
 
     var body: some View {
         GeometryReader { geometry in
@@ -422,10 +415,6 @@ struct ContentView: View {
         .onChange(of: selected) { _, next in Task { await importVideo(next) } }
         .sheet(isPresented: $settings) { serverSettings }
         .sheet(item: $shareItem) { NaiseShareSheet(url: $0.url) }
-        .sheet(isPresented: $showCaptionEditor) { NaiseCaptionEditor(caption: $caption).presentationDetents([.medium, .large]) }
-        .fileExporter(isPresented: $exportHQ, document: whatsappURL.map { NaiseHQDocument(url: $0) }, contentType: .mpeg4Movie, defaultFilename: "NaisePlus_AutoHQ") { result in
-            if case .failure(let error) = result { failure = error.localizedDescription }
-        }
         .sheet(isPresented: $showResultPlayer) {
             if let url = outputURL {
                 VideoPlayer(player: playerFor(url))
@@ -445,17 +434,11 @@ struct ContentView: View {
         }
     }
 
-    // MARK: Background: silver glass (light) / purple-blue glow (dark)
+    // MARK: Background: Silver (light) / Graphite (dark) liquid glass
     private var appBackground: some View {
         ZStack {
-            bg
-            if dark {
-                RadialGradient(colors: [violet.opacity(0.30), .clear], center: .topTrailing, startRadius: 0, endRadius: 330)
-                RadialGradient(colors: [blue.opacity(0.28), .clear], center: .bottomLeading, startRadius: 0, endRadius: 380)
-            } else {
-                LinearGradient(colors: [.white, Color(white: 0.91)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                RadialGradient(colors: [Color.gray.opacity(0.10), .clear], center: .bottomLeading, startRadius: 0, endRadius: 320)
-            }
+            LinearGradient(colors: [theme.backgroundTop, theme.backgroundBottom], startPoint: .top, endPoint: .bottom)
+            RadialGradient(colors: [theme.backgroundSheen, .clear], center: .top, startRadius: 0, endRadius: 360)
         }
     }
 
@@ -465,11 +448,11 @@ struct ContentView: View {
         return content()
             .background {
                 shape.fill(.ultraThinMaterial)
-                    .overlay { shape.fill(dark ? Color(white: 0.10).opacity(0.68) : Color.white.opacity(0.66)) }
+                    .overlay { shape.fill(theme.cardFill) }
                     .clipShape(shape)
             }
-            .overlay { shape.strokeBorder(dark ? .white.opacity(0.14) : .white.opacity(0.95), lineWidth: 0.8) }
-            .shadow(color: dark ? .black.opacity(0.30) : Color(red: 0.4, green: 0.45, blue: 0.6).opacity(0.14), radius: 12, y: 4)
+            .overlay { shape.strokeBorder(theme.cardStroke, lineWidth: 0.8) }
+            .shadow(color: theme.cardShadow, radius: 12, y: 4)
     }
 
     private func gradientButton(_ title: String, symbol: String, gradient: LinearGradient, action: @escaping () -> Void) -> some View {
@@ -478,11 +461,11 @@ struct ContentView: View {
 
     private func gradientLabel(_ title: String, symbol: String, gradient: LinearGradient) -> some View {
         Label(title, systemImage: symbol)
-            .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+            .font(.system(size: 14, weight: .semibold)).foregroundStyle(onMetal)
             .frame(maxWidth: .infinity).frame(height: 42)
             .background(gradient, in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.30), lineWidth: 0.8))
-            .shadow(color: (dark ? violet : blue).opacity(0.30), radius: 9, y: 3)
+            .overlay(Capsule().strokeBorder(.white.opacity(dark ? 0.45 : 0.30), lineWidth: 0.8))
+            .shadow(color: .black.opacity(dark ? 0.35 : 0.22), radius: 9, y: 3)
     }
 
     private func glassButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
@@ -519,7 +502,7 @@ struct ContentView: View {
         return HStack(spacing: 0) {
             navItem("house.fill", "Home", 0)
             navItem("sparkles", "Enhance", 1)
-            navItem("checkmark.circle", "Result", 2)
+            navItem("square.stack.3d.up", "Library", 2)
         }
         .frame(height: 50)
         .background { shape.fill(.ultraThinMaterial).overlay { shape.fill(dark ? .black.opacity(0.35) : .white.opacity(0.45)) } }
@@ -533,7 +516,7 @@ struct ContentView: View {
         return Button { page = destination } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon).font(.system(size: 17))
-                    .shadow(color: on ? accent.opacity(0.7) : .clear, radius: 6)
+                    .shadow(color: on ? accent.opacity(0.25) : .clear, radius: 4)
                 Text(label).font(.system(size: 10, weight: on ? .semibold : .regular))
             }
             .foregroundStyle(on ? accent : secondary)
@@ -611,8 +594,6 @@ struct ContentView: View {
     private var homeScreen: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                (Text("Naise").foregroundColor(ink) + Text("+").foregroundColor(accent))
-                    .font(.system(size: 32, weight: .bold, design: .rounded))
                 Spacer()
                 Button { settings = true } label: {
                     HStack(spacing: 5) {
@@ -636,7 +617,7 @@ struct ContentView: View {
             .background(alignment: .trailing) {
                 if dark {
                     Ellipse()
-                        .fill(LinearGradient(colors: [violet.opacity(0.55), blue.opacity(0.35)], startPoint: .leading, endPoint: .trailing))
+                        .fill(LinearGradient(colors: [metalMid.opacity(0.22), metalDeep.opacity(0.12)], startPoint: .leading, endPoint: .trailing))
                         .frame(width: 260, height: 90)
                         .rotationEffect(.degrees(-25))
                         .blur(radius: 28)
@@ -668,7 +649,7 @@ struct ContentView: View {
             }
 
             PhotosPicker(selection: $selected, matching: .videos) {
-                gradientLabel("Import Video", symbol: "plus", gradient: blueGradient)
+                gradientLabel("Import Video", symbol: "plus", gradient: metalGradient)
             }.buttonStyle(.plain).disabled(processing)
         }.padding(.horizontal, 14).padding(.top, 2).padding(.bottom, 8)
     }
@@ -701,9 +682,9 @@ struct ContentView: View {
             ForEach(options, id: \.self) { option in
                 Button { onSelect(option) } label: {
                     Text(option).font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(selection == option ? Color.white : ink)
+                        .foregroundStyle(selection == option ? onMetal : ink)
                         .padding(.horizontal, 11).frame(height: 26)
-                        .background { if selection == option { Capsule().fill(blueGradient) } }
+                        .background { if selection == option { Capsule().fill(metalGradient) } }
                 }.buttonStyle(.plain)
             }
         }.padding(2).background(inactiveFill, in: Capsule())
@@ -725,7 +706,7 @@ struct ContentView: View {
             VStack(spacing: 6) {
                 surface(radius: 14) {
                     Menu {
-                        ForEach(["WhatsApp"], id: \.self) { name in
+                        ForEach(["YouTube", "TikTok", "Instagram", "WhatsApp"], id: \.self) { name in
                             Button(name) { platform = name }
                         }
                     } label: {
@@ -737,12 +718,12 @@ struct ContentView: View {
                 }
                 surface(radius: 14) {
                     settingsLine("play.rectangle", title: "Resolution", subtitle: "Output video quality") {
-                        segmented(["1080p", "4K"], selection: resolution) { resolution = $0 }.disabled(processing || outputURL != nil || !lastJobID.isEmpty)
+                        segmented(["1080p", "4K"], selection: resolution) { resolution = $0 }
                     }
                 }
                 surface(radius: 14) {
                     settingsLine("film", title: "Frame Rate", subtitle: "Smoother, more natural motion") {
-                        Label("60 FPS", systemImage: "lock.fill").font(.system(size: 11, weight: .semibold))
+                        segmented(["30 FPS", "60 FPS"], selection: "\(fps) FPS") { fps = $0.hasPrefix("30") ? 30 : 60 }
                     }
                 }
             }
@@ -752,10 +733,10 @@ struct ContentView: View {
                         Image(systemName: "sparkles").foregroundStyle(accent)
                         Text("AI Enhancement").font(.system(size: 12, weight: .semibold))
                         Spacer()
-                        Image(systemName: "checkmark.seal.fill").foregroundStyle(accent)
+                        Toggle("", isOn: $aiEnhance).labelsHidden().tint(metalDeep).scaleEffect(0.82)
                     }
                     if !processing {
-                        ForEach(["AI frame interpolation when needed", "60 FPS output", "Preserve supported HDR"], id: \.self) { line in
+                        ForEach(["Upscale & add detail", "Reduce noise & clean artifacts", "Improve color & dynamic range"], id: \.self) { line in
                             Label(line, systemImage: "checkmark").font(.system(size: 10)).foregroundStyle(ink.opacity(0.9))
                         }
                     }
@@ -773,7 +754,7 @@ struct ContentView: View {
                     stage = "Job continues on PC; reopen to reconnect"
                 }
             } else {
-                gradientButton("Enhance & Export", symbol: "sparkles", gradient: purpleGradient) {
+                gradientButton("Enhance & Export", symbol: "sparkles", gradient: metalGradient) {
                     if inputURL == nil {
                         failure = "Import a video first (Home → Import Video)."
                     } else if serverURL.isEmpty {
@@ -790,22 +771,22 @@ struct ContentView: View {
     private var exportProgressButton: some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
-                Capsule().fill(purpleGradient)
-                Capsule().fill(.white.opacity(0.22))
+                Capsule().fill(metalGradient)
+                Capsule().fill(onMetal.opacity(0.22))
                     .frame(width: g.size.width * CGFloat(min(max(progress, 0), 100)) / 100)
                     .animation(.easeOut(duration: 0.4), value: progress)
                 HStack(spacing: 6) {
-                    ProgressView().tint(.white).scaleEffect(0.7)
+                    ProgressView().tint(onMetal).scaleEffect(0.7)
                     Text("Enhancing… \(progress)%").font(.system(size: 14, weight: .semibold))
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(onMetal)
                 .frame(maxWidth: .infinity)
             }
         }
         .frame(height: 42)
         .clipShape(Capsule())
-        .overlay(Capsule().strokeBorder(.white.opacity(0.30), lineWidth: 0.8))
-        .shadow(color: violet.opacity(0.35), radius: 9, y: 3)
+        .overlay(Capsule().strokeBorder(.white.opacity(dark ? 0.45 : 0.30), lineWidth: 0.8))
+        .shadow(color: .black.opacity(dark ? 0.35 : 0.22), radius: 9, y: 3)
     }
 
     // MARK: Result (only real values: resolution, FPS, file size)
@@ -818,18 +799,19 @@ struct ContentView: View {
         let done = outputURL != nil
         let saved = outputURL.map { savedPath == $0.path } ?? false
         let outLabel = resolution == "4K" ? "4K" : "1080p"
+        let outDims = resolution == "4K" ? "(3840 × 2160)" : "(1920 × 1080)"
         return VStack(spacing: 8) {
             header("Result")
             surface(radius: 16) {
                 VStack(spacing: 5) {
                     ZStack {
-                        Circle().strokeBorder(LinearGradient(colors: [violet, blue], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2.5)
+                        Circle().strokeBorder(LinearGradient(colors: [metalMid, metalDeep], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2.5)
                             .frame(width: 52, height: 52)
-                            .shadow(color: accent.opacity(0.5), radius: 8)
+                            .shadow(color: accent.opacity(0.22), radius: 6)
                         Image(systemName: done ? "checkmark" : "clock").font(.system(size: 22, weight: .bold)).foregroundStyle(accent)
-                        Image(systemName: "sparkle").font(.system(size: 9, weight: .bold)).foregroundStyle(blue)
+                        Image(systemName: "sparkle").font(.system(size: 9, weight: .bold)).foregroundStyle(metalDeep)
                             .offset(x: -36, y: 8).opacity(sparklePulse ? 1 : 0.3).scaleEffect(sparklePulse ? 1.1 : 0.8)
-                        Image(systemName: "sparkle").font(.system(size: 7, weight: .bold)).foregroundStyle(violet)
+                        Image(systemName: "sparkle").font(.system(size: 7, weight: .bold)).foregroundStyle(metalMid)
                             .offset(x: 34, y: -22).opacity(sparklePulse ? 0.3 : 1).scaleEffect(sparklePulse ? 0.8 : 1.1)
                     }
                     .scaleEffect(badgePop ? 1 : 0.6)
@@ -855,8 +837,8 @@ struct ContentView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(done && scaleGain > 0 ? String(format: "%.1f×", scaleGain) : "—")
                                 .font(.system(size: 26, weight: .bold))
-                            Text("Resolution ↑").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(.white)
-                                .padding(.horizontal, 8).padding(.vertical, 3).background(purpleGradient, in: Capsule())
+                            Text("Resolution ↑").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(onMetal)
+                                .padding(.horizontal, 8).padding(.vertical, 3).background(metalGradient, in: Capsule())
                         }.frame(width: 104, alignment: .leading)
                         qualityChart(active: done && scaleGain > 0,
                                      badge: "+\(Int(max(0, (scaleGain - 1) * 100)))%")
@@ -864,7 +846,7 @@ struct ContentView: View {
                 }.padding(11)
             }
             HStack(spacing: 6) {
-                resultTile("sparkles.tv", done ? outLabel : "—", "Resolution preset", highlight: done)
+                resultTile("sparkles.tv", done ? outLabel : "—", done ? outDims : "Resolution", highlight: done)
                 resultTile("square.stack.3d.up", done ? "\(fps) FPS" : "—", "Frame Rate")
                 resultTile("externaldrive", outputURL.map { fileSizeText($0) } ?? "—", "File Size")
             }
@@ -892,12 +874,12 @@ struct ContentView: View {
             .disabled(outputURL == nil)
             if let outputURL {
                 gradientButton(
-                    "Export Auto HQ",
+                    "Share WhatsApp",
                     symbol: "square.and.arrow.up",
-                    gradient: shareGradient
+                    gradient: metalGradient
                 ) {
-                    if whatsappURL != nil {
-                        exportHQ = true
+                    if let whatsappURL {
+                        shareItem = NaiseShareItem(url: whatsappURL)
                     } else {
                         failure = whatsappError.map {
                             "Auto HQ unavailable: \($0). Your original video is still ready to save."
@@ -915,19 +897,11 @@ struct ContentView: View {
                         )
                     }
                 }
-                HStack(spacing: 6) {
-                    glassButton("WhatsApp Web", symbol: "globe") {
-                        if let url = URL(string: "https://web.whatsapp.com/") { UIApplication.shared.open(url) }
-                    }
-                    glassButton("Caption", symbol: "text.bubble") { showCaptionEditor = true }
-                }
-                Text("Upload Auto HQ manually in WhatsApp Web.")
-                    .font(.system(size: 10)).foregroundStyle(secondary)
                 glassButton(isSavingToPhotos ? "Saving..." : saved ? "Saved to Photos ✓" : "Save to Photos", symbol: "square.and.arrow.down") {
                     Task { await saveToPhotos(outputURL) }
                 }.disabled(saved || isSavingToPhotos)
             } else {
-                gradientButton("Go to Enhance", symbol: "sparkles", gradient: shareGradient) { page = 1 }
+                gradientButton("Go to Enhance", symbol: "sparkles", gradient: metalGradient) { page = 1 }
                 glassButton("Save to Photos", symbol: "square.and.arrow.down") {}.disabled(true).opacity(0.55)
             }
         }.padding(.horizontal, 14).padding(.top, 2).padding(.bottom, 8)
@@ -947,7 +921,7 @@ struct ContentView: View {
     }
 
     private func qualityChart(active: Bool, badge: String) -> some View {
-        let line = active ? AnyShapeStyle(blueGradient) : AnyShapeStyle(Color.gray.opacity(0.4))
+        let line = active ? AnyShapeStyle(metalGradient) : AnyShapeStyle(Color.gray.opacity(0.4))
         return ZStack(alignment: .topTrailing) {
             Path { p in
                 p.move(to: CGPoint(x: 0, y: 50))
@@ -959,11 +933,11 @@ struct ContentView: View {
                 p.move(to: CGPoint(x: 0, y: 50))
                 p.addCurve(to: CGPoint(x: 150, y: 12), control1: CGPoint(x: 50, y: 48), control2: CGPoint(x: 95, y: 18))
                 p.addLine(to: CGPoint(x: 150, y: 58)); p.addLine(to: CGPoint(x: 0, y: 58)); p.closeSubpath()
-            }.fill(LinearGradient(colors: [(active ? blue : .gray).opacity(0.22), .clear], startPoint: .top, endPoint: .bottom))
+            }.fill(LinearGradient(colors: [(active ? metalDeep : .gray).opacity(0.22), .clear], startPoint: .top, endPoint: .bottom))
             if active {
-                Circle().fill(.white).overlay(Circle().stroke(blue, lineWidth: 2)).frame(width: 7, height: 7).offset(x: 3, y: 9)
-                Text(badge).font(.system(size: 8.5, weight: .bold)).foregroundStyle(.white)
-                    .padding(.horizontal, 7).padding(.vertical, 3).background(blueGradient, in: Capsule()).offset(y: -9)
+                Circle().fill(.white).overlay(Circle().stroke(metalDeep, lineWidth: 2)).frame(width: 7, height: 7).offset(x: 3, y: 9)
+                Text(badge).font(.system(size: 8.5, weight: .bold)).foregroundStyle(onMetal)
+                    .padding(.horizontal, 7).padding(.vertical, 3).background(metalGradient, in: Capsule()).offset(y: -9)
             }
         }
         .frame(width: 150, height: 58)
@@ -983,6 +957,15 @@ struct ContentView: View {
     private var serverSettings: some View {
         NavigationStack {
             Form {
+                Section("Appearance") {
+                    Picker("Appearance", selection: $appearanceRaw) {
+                        ForEach(NaiseAppearance.allCases) { mode in
+                            Text(mode.title).tag(mode.rawValue)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
                 Section("Private backend") {
                     TextField("https://your-tunnel.trycloudflare.com", text: $serverURL)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
@@ -1709,7 +1692,7 @@ private struct NaiseLandscapeSample: View {
 
  // NAISE_MANUAL_CAPTION_V1
 struct NaiseCaptionEditor: View {
-    @Binding var caption: String
+    @State private var caption = ""
     @State private var copied = false
 
     var body: some View {
@@ -1740,19 +1723,5 @@ struct NaiseCaptionEditor: View {
             }
         }
         .padding()
-    }
-}
-
-private struct NaiseHQDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.mpeg4Movie] }
-    let data: Data
-    init(url: URL) { data = (try? Data(contentsOf: url)) ?? Data() }
-    init(configuration: ReadConfiguration) throws {
-        guard let bytes = configuration.file.regularFileContents, !bytes.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
-        data = bytes
-    }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        guard !data.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
-        return FileWrapper(regularFileWithContents: data)
     }
 }
