@@ -1,3 +1,4 @@
+import UIKit
 import SwiftUI
 import PhotosUI
 import Photos
@@ -349,9 +350,9 @@ struct ContentView: View {
     @State private var whatsappURL: URL?
     @State private var whatsappError: String?
     @State private var clip = NaiseClipInfo()
-    @State private var platform = "YouTube"
+    @State private var platform = "WhatsApp"
     @State private var resolution = "4K"
-    @State private var fps = 60
+    private let fps = 60
     @State private var aiEnhance = true
     @State private var page = 0
     @State private var processing = false
@@ -360,6 +361,9 @@ struct ContentView: View {
     @State private var failure: String?
     @State private var settings = false
     @State private var shareItem: NaiseShareItem?
+    @State private var showCaptionEditor = false
+    @State private var caption = ""
+    @State private var exportHQ = false
     @State private var savedPath: String?
     @State private var isSavingToPhotos = false
     @State private var player: AVPlayer?
@@ -375,7 +379,7 @@ struct ContentView: View {
     private var dark: Bool { scheme == .dark }
     private var ink: Color { dark ? .white : Color(red: 0.07, green: 0.09, blue: 0.16) }
     private var secondary: Color { dark ? Color(red: 0.66, green: 0.69, blue: 0.78) : Color(red: 0.42, green: 0.46, blue: 0.57) }
-    private var bg: Color { dark ? Color(red: 0.012, green: 0.014, blue: 0.035) : Color(red: 0.965, green: 0.972, blue: 0.99) }
+    private var bg: Color { dark ? Color(white: 0.025) : Color(white: 0.965) }
     private var blue: Color { Color(red: 0.10, green: 0.38, blue: 1.0) }
     private var cyan: Color { Color(red: 0.17, green: 0.62, blue: 1.0) }
     private var violet: Color { Color(red: 0.62, green: 0.27, blue: 0.98) }
@@ -418,6 +422,10 @@ struct ContentView: View {
         .onChange(of: selected) { _, next in Task { await importVideo(next) } }
         .sheet(isPresented: $settings) { serverSettings }
         .sheet(item: $shareItem) { NaiseShareSheet(url: $0.url) }
+        .sheet(isPresented: $showCaptionEditor) { NaiseCaptionEditor(caption: $caption).presentationDetents([.medium, .large]) }
+        .fileExporter(isPresented: $exportHQ, document: whatsappURL.map { NaiseHQDocument(url: $0) }, contentType: .mpeg4Movie, defaultFilename: "NaisePlus_AutoHQ") { result in
+            if case .failure(let error) = result { failure = error.localizedDescription }
+        }
         .sheet(isPresented: $showResultPlayer) {
             if let url = outputURL {
                 VideoPlayer(player: playerFor(url))
@@ -445,8 +453,8 @@ struct ContentView: View {
                 RadialGradient(colors: [violet.opacity(0.30), .clear], center: .topTrailing, startRadius: 0, endRadius: 330)
                 RadialGradient(colors: [blue.opacity(0.28), .clear], center: .bottomLeading, startRadius: 0, endRadius: 380)
             } else {
-                LinearGradient(colors: [.white, Color(red: 0.92, green: 0.94, blue: 0.985)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                RadialGradient(colors: [cyan.opacity(0.10), .clear], center: .bottomLeading, startRadius: 0, endRadius: 320)
+                LinearGradient(colors: [.white, Color(white: 0.91)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                RadialGradient(colors: [Color.gray.opacity(0.10), .clear], center: .bottomLeading, startRadius: 0, endRadius: 320)
             }
         }
     }
@@ -457,7 +465,7 @@ struct ContentView: View {
         return content()
             .background {
                 shape.fill(.ultraThinMaterial)
-                    .overlay { shape.fill(dark ? Color(red: 0.09, green: 0.10, blue: 0.16).opacity(0.68) : Color.white.opacity(0.66)) }
+                    .overlay { shape.fill(dark ? Color(white: 0.10).opacity(0.68) : Color.white.opacity(0.66)) }
                     .clipShape(shape)
             }
             .overlay { shape.strokeBorder(dark ? .white.opacity(0.14) : .white.opacity(0.95), lineWidth: 0.8) }
@@ -511,7 +519,7 @@ struct ContentView: View {
         return HStack(spacing: 0) {
             navItem("house.fill", "Home", 0)
             navItem("sparkles", "Enhance", 1)
-            navItem("square.stack.3d.up", "Library", 2)
+            navItem("checkmark.circle", "Result", 2)
         }
         .frame(height: 50)
         .background { shape.fill(.ultraThinMaterial).overlay { shape.fill(dark ? .black.opacity(0.35) : .white.opacity(0.45)) } }
@@ -717,7 +725,7 @@ struct ContentView: View {
             VStack(spacing: 6) {
                 surface(radius: 14) {
                     Menu {
-                        ForEach(["YouTube", "TikTok", "Instagram", "WhatsApp"], id: \.self) { name in
+                        ForEach(["WhatsApp"], id: \.self) { name in
                             Button(name) { platform = name }
                         }
                     } label: {
@@ -729,12 +737,12 @@ struct ContentView: View {
                 }
                 surface(radius: 14) {
                     settingsLine("play.rectangle", title: "Resolution", subtitle: "Output video quality") {
-                        segmented(["1080p", "4K"], selection: resolution) { resolution = $0 }
+                        segmented(["1080p", "4K"], selection: resolution) { resolution = $0 }.disabled(processing || outputURL != nil || !lastJobID.isEmpty)
                     }
                 }
                 surface(radius: 14) {
                     settingsLine("film", title: "Frame Rate", subtitle: "Smoother, more natural motion") {
-                        segmented(["30 FPS", "60 FPS"], selection: "\(fps) FPS") { fps = $0.hasPrefix("30") ? 30 : 60 }
+                        Label("60 FPS", systemImage: "lock.fill").font(.system(size: 11, weight: .semibold))
                     }
                 }
             }
@@ -744,10 +752,10 @@ struct ContentView: View {
                         Image(systemName: "sparkles").foregroundStyle(accent)
                         Text("AI Enhancement").font(.system(size: 12, weight: .semibold))
                         Spacer()
-                        Toggle("", isOn: $aiEnhance).labelsHidden().tint(blue).scaleEffect(0.82)
+                        Image(systemName: "checkmark.seal.fill").foregroundStyle(accent)
                     }
                     if !processing {
-                        ForEach(["Upscale & add detail", "Reduce noise & clean artifacts", "Improve color & dynamic range"], id: \.self) { line in
+                        ForEach(["AI frame interpolation when needed", "60 FPS output", "Preserve supported HDR"], id: \.self) { line in
                             Label(line, systemImage: "checkmark").font(.system(size: 10)).foregroundStyle(ink.opacity(0.9))
                         }
                     }
@@ -810,7 +818,6 @@ struct ContentView: View {
         let done = outputURL != nil
         let saved = outputURL.map { savedPath == $0.path } ?? false
         let outLabel = resolution == "4K" ? "4K" : "1080p"
-        let outDims = resolution == "4K" ? "(3840 × 2160)" : "(1920 × 1080)"
         return VStack(spacing: 8) {
             header("Result")
             surface(radius: 16) {
@@ -857,7 +864,7 @@ struct ContentView: View {
                 }.padding(11)
             }
             HStack(spacing: 6) {
-                resultTile("sparkles.tv", done ? outLabel : "—", done ? outDims : "Resolution", highlight: done)
+                resultTile("sparkles.tv", done ? outLabel : "—", "Resolution preset", highlight: done)
                 resultTile("square.stack.3d.up", done ? "\(fps) FPS" : "—", "Frame Rate")
                 resultTile("externaldrive", outputURL.map { fileSizeText($0) } ?? "—", "File Size")
             }
@@ -885,12 +892,12 @@ struct ContentView: View {
             .disabled(outputURL == nil)
             if let outputURL {
                 gradientButton(
-                    "Share WhatsApp",
+                    "Export Auto HQ",
                     symbol: "square.and.arrow.up",
                     gradient: shareGradient
                 ) {
-                    if let whatsappURL {
-                        shareItem = NaiseShareItem(url: whatsappURL)
+                    if whatsappURL != nil {
+                        exportHQ = true
                     } else {
                         failure = whatsappError.map {
                             "Auto HQ unavailable: \($0). Your original video is still ready to save."
@@ -908,6 +915,14 @@ struct ContentView: View {
                         )
                     }
                 }
+                HStack(spacing: 6) {
+                    glassButton("WhatsApp Web", symbol: "globe") {
+                        if let url = URL(string: "https://web.whatsapp.com/") { UIApplication.shared.open(url) }
+                    }
+                    glassButton("Caption", symbol: "text.bubble") { showCaptionEditor = true }
+                }
+                Text("Upload Auto HQ manually in WhatsApp Web.")
+                    .font(.system(size: 10)).foregroundStyle(secondary)
                 glassButton(isSavingToPhotos ? "Saving..." : saved ? "Saved to Photos ✓" : "Save to Photos", symbol: "square.and.arrow.down") {
                     Task { await saveToPhotos(outputURL) }
                 }.disabled(saved || isSavingToPhotos)
@@ -1690,3 +1705,54 @@ private struct NaiseLandscapeSample: View {
 }
 
 #Preview { ContentView() }
+
+
+ // NAISE_MANUAL_CAPTION_V1
+struct NaiseCaptionEditor: View {
+    @Binding var caption: String
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Caption")
+                .font(.headline)
+
+            TextEditor(text: $caption)
+                .frame(minHeight: 80)
+                .padding(6)
+                .background(.thinMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+
+            Button {
+                UIPasteboard.general.string = caption
+                copied = true
+            } label: {
+                Label(
+                    copied ? "Copied" : "Copy Caption",
+                    systemImage: copied ? "checkmark" : "doc.on.doc"
+                )
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(caption.isEmpty)
+            .onChange(of: caption) { _ in
+                copied = false
+            }
+        }
+        .padding()
+    }
+}
+
+private struct NaiseHQDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.mpeg4Movie] }
+    let data: Data
+    init(url: URL) { data = (try? Data(contentsOf: url)) ?? Data() }
+    init(configuration: ReadConfiguration) throws {
+        guard let bytes = configuration.file.regularFileContents, !bytes.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        data = bytes
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        guard !data.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        return FileWrapper(regularFileWithContents: data)
+    }
+}
