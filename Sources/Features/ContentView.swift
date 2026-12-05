@@ -118,11 +118,10 @@ struct NaiseLocalOutput {
         }
         guard let first = evidence.first?.transfer,
               evidence.allSatisfy({ $0.transfer == first }) else { return "Color info unavailable" }
-        switch first {
-        case kCVImageBufferTransferFunction_ITU_R_709_2 as String,
-             kCVImageBufferTransferFunction_sRGB as String: return "SDR"
-        default: return "Color info unavailable"
-        }
+        let rec709 = kCVImageBufferTransferFunction_ITU_R_709_2 as String
+        let sRGB = kCVImageBufferTransferFunction_sRGB as String
+        if first == rec709 || first == sRGB { return "SDR" }
+        return "Color info unavailable"
     }
 
     // Open and read from the actual URL at the moment of the tap (including protected files).
