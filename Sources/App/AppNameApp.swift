@@ -4,9 +4,12 @@ import SwiftUI
 /// `@main` attribute is what matters, not the name.
 @main
 struct AppNameApp: App {
+  @AppStorage(NaiseAppearance.storageKey) private var appearanceRaw = NaiseAppearance.system.rawValue
+
   var body: some Scene {
     WindowGroup {
       ContentView()
+        .preferredColorScheme((NaiseAppearance(rawValue: appearanceRaw) ?? .system).colorScheme)
     }
   }
 }
